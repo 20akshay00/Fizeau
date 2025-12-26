@@ -66,12 +66,8 @@ namespace fz
         tsl::hlp::doWithSDCardHandle([this]
                                      { this->config.read(); });
 
-        ApmPerformanceMode perf_mode;
-        if (this->rc = apmGetPerformanceMode(&perf_mode); R_FAILED(this->rc))
-            return;
-
-        if (this->rc = this->config.open_profile(perf_mode == ApmPerformanceMode_Normal ? config.internal_profile : config.external_profile); R_FAILED(this->rc))
-            return;
+        FizeauProfileId initial_id = this->isExternalMode() ? config.external_profile : config.internal_profile;
+        this->updateActiveProfile(initial_id, false);
 
         this->is_day = Clock::is_in_interval(this->config.profile.dawn_begin, this->config.profile.dusk_begin);
     }
@@ -85,6 +81,8 @@ namespace fz
 
     tsl::elm::Element *FizeauOverlayGui::createUI()
     {
+        auto &settings = this->currentSettings();
+
         this->info_header = new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer *renderer, s32 x, s32 y, s32 w, s32 h)
                                                        {
         renderer->drawString(format("Editing profile: %u", static_cast<std::uint32_t>(this->config.cur_profile_id) + 1).c_str(),
@@ -107,141 +105,105 @@ namespace fz
         this->apply_button = new tsl::elm::ListItem("Apply settings");
         this->apply_button->setClickListener([this](std::uint64_t keys)
                                              {
-        if (keys & HidNpadButton_A) {
-            this->rc = this->config.apply();
-            return true;
-        }   
+        if (keys & HidNpadButton_A) { this->rc = this->config.apply(); return true; }   
         return false; });
 
         static bool enable_extra_hot_temps = false;
-        if ((this->is_day ? this->config.profile.day_settings.temperature : this->config.profile.night_settings.temperature) > D65_TEMP)
+        if (settings.temperature > D65_TEMP)
             enable_extra_hot_temps = true;
+        int max_t = enable_extra_hot_temps ? MAX_TEMP : D65_TEMP;
 
         this->temp_slider = new tsl::elm::TrackBar("");
-        this->temp_slider->setProgress(((this->is_day ? this->config.profile.day_settings.temperature : this->config.profile.night_settings.temperature) - MIN_TEMP) * 100 / ((enable_extra_hot_temps ? MAX_TEMP : D65_TEMP) - MIN_TEMP));
-        this->temp_slider->setClickListener([&, this](std::uint64_t keys)
+        this->temp_slider->setProgress(toPercent(settings.temperature, MIN_TEMP, max_t));
+        this->temp_slider->setClickListener([&, this, max_t](u64 keys)
                                             {
         if (keys & HidNpadButton_Y) {
-            this->temp_slider->setProgress((DEFAULT_TEMP - MIN_TEMP) * 100 / ((enable_extra_hot_temps ? MAX_TEMP : D65_TEMP) - MIN_TEMP));
-            (this->is_day ? this->config.profile.day_settings.temperature : this->config.profile.night_settings.temperature) = DEFAULT_TEMP;
+            this->temp_slider->setProgress(toPercent(DEFAULT_TEMP, MIN_TEMP, max_t));
+            this->currentSettings().temperature = DEFAULT_TEMP;
             return true;
         }
         return false; });
-        this->temp_slider->setValueChangedListener([this](std::uint8_t val)
-                                                   { (this->is_day ? this->config.profile.day_settings.temperature : this->config.profile.night_settings.temperature) =
-                                                         val * ((enable_extra_hot_temps ? MAX_TEMP : D65_TEMP) - MIN_TEMP) / 100 + MIN_TEMP; });
+        this->temp_slider->setValueChangedListener([this, max_t](u8 val)
+                                                   { this->currentSettings().temperature = fromPercent(val, MIN_TEMP, max_t); });
 
         this->sat_slider = new tsl::elm::TrackBar("");
-        this->sat_slider->setProgress(((this->is_day ? this->config.profile.day_settings.saturation : this->config.profile.night_settings.saturation) - MIN_SAT) * 100 / (MAX_SAT - MIN_SAT));
-        this->sat_slider->setClickListener([this](std::uint64_t keys)
+        this->sat_slider->setProgress(toPercent(settings.saturation, MIN_SAT, MAX_SAT));
+        this->sat_slider->setClickListener([this](u64 keys)
                                            {
         if (keys & HidNpadButton_Y) {
-            this->sat_slider->setProgress((DEFAULT_SAT - MIN_SAT) * 100 / (MAX_SAT - MIN_SAT));
-            (this->is_day ? this->config.profile.day_settings.saturation : this->config.profile.night_settings.saturation) = DEFAULT_SAT;
+            this->sat_slider->setProgress(toPercent(DEFAULT_SAT, MIN_SAT, MAX_SAT));
+            this->currentSettings().saturation = DEFAULT_SAT;
             return true;
         }
         return false; });
-        this->sat_slider->setValueChangedListener([this](std::uint8_t val)
-                                                  { (this->is_day ? this->config.profile.day_settings.saturation : this->config.profile.night_settings.saturation) =
-                                                        val * (MAX_SAT - MIN_SAT) / 100 + MIN_SAT; });
+        this->sat_slider->setValueChangedListener([this](u8 val)
+                                                  { this->currentSettings().saturation = fromPercent(val, MIN_SAT, MAX_SAT); });
 
         this->hue_slider = new tsl::elm::TrackBar("");
-        this->hue_slider->setProgress(((this->is_day ? this->config.profile.day_settings.hue : this->config.profile.night_settings.hue) - MIN_HUE) * 100 / (MAX_HUE - MIN_HUE));
-        this->hue_slider->setClickListener([this](std::uint64_t keys)
+        this->hue_slider->setProgress(toPercent(settings.hue, MIN_HUE, MAX_HUE));
+        this->hue_slider->setClickListener([this](u64 keys)
                                            {
         if (keys & HidNpadButton_Y) {
-            this->hue_slider->setProgress((DEFAULT_HUE - MIN_HUE) * 100 / (MAX_HUE - MIN_HUE));
-            (this->is_day ? this->config.profile.day_settings.hue : this->config.profile.night_settings.hue) = DEFAULT_HUE;
+            this->hue_slider->setProgress(toPercent(DEFAULT_HUE, MIN_HUE, MAX_HUE));
+            this->currentSettings().hue = DEFAULT_HUE;
             return true;
         }
         return false; });
-        this->hue_slider->setValueChangedListener([this](std::uint8_t val)
-                                                  { (this->is_day ? this->config.profile.day_settings.hue : this->config.profile.night_settings.hue) =
-                                                        val * (MAX_HUE - MIN_HUE) / 100 + MIN_HUE; });
+        this->hue_slider->setValueChangedListener([this](u8 val)
+                                                  { this->currentSettings().hue = fromPercent(val, MIN_HUE, MAX_HUE); });
 
         this->components_bar = new tsl::elm::NamedStepTrackBar("", {"None", "R", "G", "RG", "B", "RB", "GB", "All"});
         this->components_bar->setProgress(static_cast<u8>(this->config.profile.components));
-        this->components_bar->setClickListener([this](std::uint64_t keys)
-                                               {
-        if (keys & HidNpadButton_Y) {
-            this->components_bar->setProgress(Component_All);
-            this->config.profile.components = Component_All;
-            return true;
-        }
-        return false; });
         this->components_bar->setValueChangedListener([this](u8 val)
                                                       { this->config.profile.components = static_cast<Component>(val); });
 
         this->filter_bar = new tsl::elm::NamedStepTrackBar("", {"None", "Red", "Green", "Blue"});
-        this->filter_bar->setProgress((this->config.profile.filter == Component_None) ? 0 : std::countr_zero(static_cast<std::uint32_t>(this->config.profile.filter)) + 1);
-        this->filter_bar->setClickListener([this](std::uint64_t keys)
-                                           {
-        if (keys & HidNpadButton_Y) {
-            this->filter_bar->setProgress(Component_None);
-            this->config.profile.filter = Component_None;
-            return true;
-        }
-        return false; });
+        this->filter_bar->setProgress((this->config.profile.filter == Component_None) ? 0 : std::countr_zero(static_cast<u32>(this->config.profile.filter)) + 1);
         this->filter_bar->setValueChangedListener([this](u8 val)
-                                                  { this->config.profile.filter = static_cast<Component>(static_cast<Component>(val ? BIT(val - 1) : val)); });
+                                                  { this->config.profile.filter = static_cast<Component>(val ? BIT(val - 1) : val); });
 
-        this->contrast_slider = new tsl::elm::TrackBar("");
-        this->contrast_slider->setProgress(((this->is_day ? this->config.profile.day_settings.contrast : this->config.profile.night_settings.contrast) - MIN_CONTRAST) * 100 / (MAX_CONTRAST - MIN_CONTRAST));
-        this->contrast_slider->setClickListener([this](std::uint64_t keys)
-                                                {
+        auto setupSlider = [&](tsl::elm::TrackBar *&slider, auto &member, auto min, auto max, auto def)
+        {
+            slider = new tsl::elm::TrackBar("");
+            slider->setProgress(toPercent(member, min, max));
+
+            slider->setClickListener([this, &member, slider, min, max, def](u64 keys)
+                                     {
         if (keys & HidNpadButton_Y) {
-            this->contrast_slider->setProgress((DEFAULT_CONTRAST - MIN_CONTRAST) * 100 / (MAX_CONTRAST - MIN_CONTRAST));
-            (this->is_day ? this->config.profile.day_settings.contrast : this->config.profile.night_settings.contrast) = DEFAULT_CONTRAST;
+            slider->setProgress(toPercent(def, min, max));
+            member = def;
             return true;
         }
         return false; });
-        this->contrast_slider->setValueChangedListener([this](std::uint8_t val)
-                                                       { (this->is_day ? this->config.profile.day_settings.contrast : this->config.profile.night_settings.contrast) =
-                                                             val * (MAX_CONTRAST - MIN_CONTRAST) / 100 + MIN_CONTRAST; });
 
-        this->gamma_slider = new tsl::elm::TrackBar("");
-        this->gamma_slider->setProgress(((this->is_day ? this->config.profile.day_settings.gamma : this->config.profile.night_settings.gamma) - MIN_GAMMA) * 100 / (MAX_GAMMA - MIN_GAMMA));
-        this->gamma_slider->setClickListener([this](std::uint64_t keys)
-                                             {
-        if (keys & HidNpadButton_Y) {
-            this->gamma_slider->setProgress((DEFAULT_GAMMA - MIN_GAMMA) * 100 / (MAX_GAMMA - MIN_GAMMA));
-            (this->is_day ? this->config.profile.day_settings.gamma : this->config.profile.night_settings.gamma) = DEFAULT_GAMMA;
-            return true;
-        }
-        return false; });
-        this->gamma_slider->setValueChangedListener([this](std::uint8_t val)
-                                                    { (this->is_day ? this->config.profile.day_settings.gamma : this->config.profile.night_settings.gamma) =
-                                                          val * (MAX_GAMMA - MIN_GAMMA) / 100 + MIN_GAMMA; });
+            slider->setValueChangedListener([this, &member, min, max](u8 val)
+                                            { member = fromPercent(val, min, max); });
+        };
 
-        this->luma_slider = new tsl::elm::TrackBar("");
-        this->luma_slider->setProgress(((this->is_day ? this->config.profile.day_settings.luminance : this->config.profile.night_settings.luminance) - MIN_LUMA) * 100 / (MAX_LUMA - MIN_LUMA));
-        this->luma_slider->setClickListener([this](std::uint64_t keys)
-                                            {
-        if (keys & HidNpadButton_Y) {
-            this->luma_slider->setProgress((DEFAULT_LUMA - MIN_LUMA) * 100 / (MAX_LUMA - MIN_LUMA));
-            (this->is_day ? this->config.profile.day_settings.luminance : this->config.profile.night_settings.luminance) = DEFAULT_LUMA;
-            return true;
-        }
-        return false; });
-        this->luma_slider->setValueChangedListener([this](std::uint8_t val)
-                                                   { (this->is_day ? this->config.profile.day_settings.luminance : this->config.profile.night_settings.luminance) =
-                                                         val * (MAX_LUMA - MIN_LUMA) / 100 + MIN_LUMA; });
+        setupSlider(this->contrast_slider, settings.contrast, MIN_CONTRAST, MAX_CONTRAST, DEFAULT_CONTRAST);
+        setupSlider(this->gamma_slider, settings.gamma, MIN_GAMMA, MAX_GAMMA, DEFAULT_GAMMA);
+        setupSlider(this->luma_slider, settings.luminance, MIN_LUMA, MAX_LUMA, DEFAULT_LUMA);
 
         this->range_button = new tsl::elm::ListItem("Color range");
-        this->range_button->setClickListener([this](std::uint64_t keys)
+        this->range_button->setClickListener([this](u64 keys)
                                              {
         if (keys & HidNpadButton_A) {
-            auto &range = (this->is_day ? this->config.profile.day_settings.range : this->config.profile.night_settings.range);
-            if (is_full(range))
-                range = DEFAULT_LIMITED_RANGE;
-            else
-                range = DEFAULT_RANGE;
-            this->range_button->setValue(is_full(range) ? "Full" : "Limited");
+            auto &s = this->currentSettings();
+            
+            if (is_full(s.range)) {
+                s.range = DEFAULT_LIMITED_RANGE;
+            } else {
+                s.range = DEFAULT_RANGE;
+            }
+            
+            this->range_button->setValue(is_full(s.range) ? "Full" : "Limited");
             return true;
         }
         return false; });
-        this->range_button->setValue(is_full(this->is_day ? this->config.profile.day_settings.range : this->config.profile.night_settings.range) ? "Full" : "Limited");
 
+        this->range_button->setValue(is_full(settings.range) ? "Full" : "Limited");
+
+        // headers
         this->temp_header = new tsl::elm::CategoryHeader("");
         this->sat_header = new tsl::elm::CategoryHeader("");
         this->hue_header = new tsl::elm::CategoryHeader("");
@@ -254,63 +216,35 @@ namespace fz
         auto *frame = new tsl::elm::OverlayFrame("Fizeau", VERSION "-" COMMIT);
         auto *list = new tsl::elm::List();
 
-        // set profile
+        // profile selector
         this->profile_header = new tsl::elm::CategoryHeader("Selected Profile: 1");
         this->profile_selector = new tsl::elm::StepTrackBar("", 4);
         this->profile_selector->setProgress(static_cast<u8>(this->config.cur_profile_id));
         this->profile_selector->setValueChangedListener([this](u8 val)
                                                         {
-            FizeauProfileId new_id = static_cast<FizeauProfileId>(val);
-            this->config.open_profile(new_id);
-
-            ApmPerformanceMode mode;
-            bool is_external = false;
-            if (R_SUCCEEDED(apmGetPerformanceMode(&mode))) {
-                is_external = (mode != ApmPerformanceMode_Normal);
-                if (is_external) this->config.external_profile = new_id;
-                else             this->config.internal_profile = new_id;
-            };
-
-            // refresh UI state to match the newly loaded profile
-            auto &set = (this->is_day ? this->config.profile.day_settings : this->config.profile.night_settings);
-            
-            this->temp_slider->setProgress((set.temperature - MIN_TEMP) * 100 / (MAX_TEMP - MIN_TEMP));
-            this->sat_slider->setProgress((set.saturation - MIN_SAT) * 100 / (MAX_SAT - MIN_SAT));
-            this->hue_slider->setProgress((set.hue - MIN_HUE) * 100 / (MAX_HUE - MIN_HUE));
-            this->contrast_slider->setProgress((set.contrast - MIN_CONTRAST) * 100 / (MAX_CONTRAST - MIN_CONTRAST));
-            this->gamma_slider->setProgress((set.gamma - MIN_GAMMA) * 100 / (MAX_GAMMA - MIN_GAMMA));
-            this->luma_slider->setProgress((set.luminance - MIN_LUMA) * 100 / (MAX_LUMA - MIN_LUMA));
-            
-            this->components_bar->setProgress(static_cast<u8>(this->config.profile.components));
-            this->filter_bar->setProgress((this->config.profile.filter == Component_None) ? 0 : 
-                                        std::countr_zero(static_cast<u32>(this->config.profile.filter)) + 1);
-            this->refreshHeaders();
-            fizeauSetActiveProfileId(is_external, is_external ? this->config.external_profile : this->config.internal_profile);
+            this->updateActiveProfile(static_cast<FizeauProfileId>(val), true);
+            this->refreshUI();
             this->rc = this->config.apply(); });
 
-        // save current profile as default
         auto *save_button = new tsl::elm::ListItem("Set as default profile");
         save_button->setClickListener([this](u64 keys)
                                       {
-            if (keys & HidNpadButton_A) {
-                ApmPerformanceMode mode;
-                if (R_SUCCEEDED(apmGetPerformanceMode(&mode))) {
-                    if (mode == ApmPerformanceMode_Normal) 
-                        this->config.internal_profile = this->config.cur_profile_id;
-                    else 
-                        this->config.external_profile = this->config.cur_profile_id;
-                    
-                    this->config.apply(); 
+        if (keys & HidNpadButton_A) {
+            // This helper now handles checking Performance Mode and 
+            // assigning cur_profile_id to either the internal or external slot.
+            this->updateActiveProfile(this->config.cur_profile_id, true);
 
-                    tsl::hlp::doWithSDCardHandle([this] { 
-                        this->config.write(); 
-                    });
-                    
-                    return true;
-                }
-            }
-            return false; });
+            // Apply changes and persist to SD card
+            this->config.apply(); 
+            tsl::hlp::doWithSDCardHandle([this] { 
+                this->config.write(); 
+            });
+            
+            return true;
+        }
+        return false; });
 
+        // construct GUI
         list->addItem(this->info_header, 60);
         list->addItem(this->profile_header);
         list->addItem(this->profile_selector);
@@ -362,4 +296,48 @@ namespace fz
         this->refreshHeaders();
     }
 
+    FizeauSettings &FizeauOverlayGui::currentSettings()
+    {
+        return this->is_day ? this->config.profile.day_settings : this->config.profile.night_settings;
+    }
+
+    bool FizeauOverlayGui::isExternalMode() // external == docked
+    {
+        ApmPerformanceMode mode;
+        if (R_SUCCEEDED(apmGetPerformanceMode(&mode)))
+        {
+            return mode != ApmPerformanceMode_Normal;
+        }
+        return false;
+    }
+
+    void FizeauOverlayGui::updateActiveProfile(FizeauProfileId id, bool save_to_slots)
+    {
+        bool is_ext = this->isExternalMode();
+
+        if (save_to_slots)
+            (is_ext ? this->config.external_profile : this->config.internal_profile) = id;
+
+        this->config.open_profile(id);
+        fizeauSetActiveProfileId(is_ext, id);
+    }
+
+    void FizeauOverlayGui::refreshUI()
+    {
+        auto &s = this->currentSettings();
+
+        // Update all sliders to match the currently loaded profile
+        this->temp_slider->setProgress(toPercent(s.temperature, MIN_TEMP, MAX_TEMP));
+        this->sat_slider->setProgress(toPercent(s.saturation, MIN_SAT, MAX_SAT));
+        this->hue_slider->setProgress(toPercent(s.hue, MIN_HUE, MAX_HUE));
+        this->contrast_slider->setProgress(toPercent(s.contrast, MIN_CONTRAST, MAX_CONTRAST));
+        this->gamma_slider->setProgress(toPercent(s.gamma, MIN_GAMMA, MAX_GAMMA));
+        this->luma_slider->setProgress(toPercent(s.luminance, MIN_LUMA, MAX_LUMA));
+
+        this->range_button->setValue(is_full(s.range) ? "Full" : "Limited");
+        this->components_bar->setProgress(static_cast<u8>(this->config.profile.components));
+        this->filter_bar->setProgress((this->config.profile.filter == Component_None) ? 0 : std::countr_zero(static_cast<u32>(this->config.profile.filter)) + 1);
+
+        this->refreshHeaders();
+    }
 } // namespace fz

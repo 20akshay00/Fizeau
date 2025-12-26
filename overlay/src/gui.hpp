@@ -24,6 +24,35 @@
 
 namespace fz
 {
+    template <typename T, typename U, typename V>
+    static inline u8 toPercent(T val, U min, V max)
+    {
+        float f_val = static_cast<float>(val);
+        float f_min = static_cast<float>(min);
+        float f_max = static_cast<float>(max);
+
+        if (f_max <= f_min)
+            return 0;
+
+        float result = ((f_val - f_min) * 100.0f) / (f_max - f_min);
+        return static_cast<u8>(result);
+    }
+
+    template <typename U, typename V>
+    static inline U fromPercent(u8 percent, U min, V max)
+    {
+        float f_percent = static_cast<float>(percent);
+        float f_min = static_cast<float>(min);
+        float f_max = static_cast<float>(max);
+
+        if (f_max <= f_min)
+            return static_cast<U>(f_min);
+
+        float result = (f_percent * (f_max - f_min) / 100.0f) + f_min;
+
+        // We return it as type 'U' (the type of your minimum value)
+        return static_cast<U>(result);
+    }
 
     class ErrorGui : public tsl::Gui
     {
@@ -78,7 +107,11 @@ namespace fz
         tsl::elm::CategoryHeader *temp_header, *sat_header, *hue_header,
             *components_header, *filter_header, *contrast_header, *gamma_header, *luma_header, *profile_header;
 
-        void refreshHeaders();
-    };
+        FizeauSettings &currentSettings();
+        bool isExternalMode();
+        void updateActiveProfile(FizeauProfileId id, bool save_to_slots);
 
+        void refreshHeaders();
+        void refreshUI();
+    };
 } // namespace fz
