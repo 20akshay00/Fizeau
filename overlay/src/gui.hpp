@@ -22,13 +22,16 @@
 #include <tesla.hpp>
 #include <common.hpp>
 
-namespace fz {
+namespace fz
+{
 
-class ErrorGui: public tsl::Gui {
+    class ErrorGui : public tsl::Gui
+    {
     public:
-        ErrorGui(Result rc): rc(rc) { }
+        ErrorGui(Result rc) : rc(rc) {}
 
-        virtual ~ErrorGui() {
+        virtual ~ErrorGui()
+        {
             tsl::Overlay::get()->close();
         }
 
@@ -36,9 +39,10 @@ class ErrorGui: public tsl::Gui {
 
     private:
         Result rc;
-};
+    };
 
-class FizeauOverlayGui: public tsl::Gui {
+    class FizeauOverlayGui : public tsl::Gui
+    {
     public:
         FizeauOverlayGui();
         virtual ~FizeauOverlayGui();
@@ -47,7 +51,8 @@ class FizeauOverlayGui: public tsl::Gui {
 
         virtual void update() final override;
 
-        Config &get_config() {
+        Config &get_config()
+        {
             return this->config;
         }
 
@@ -56,21 +61,24 @@ class FizeauOverlayGui: public tsl::Gui {
         bool is_day;
         Config config = {};
 
-        tsl::elm::CustomDrawer      *info_header;
-        tsl::elm::ListItem          *active_button;
-        tsl::elm::ListItem          *apply_button;
-        tsl::elm::TrackBar          *temp_slider;
-        tsl::elm::TrackBar          *sat_slider;
-        tsl::elm::TrackBar          *hue_slider;
+        tsl::elm::CustomDrawer *info_header;
+        tsl::elm::ListItem *active_button;
+        tsl::elm::ListItem *apply_button;
+        tsl::elm::TrackBar *temp_slider;
+        tsl::elm::TrackBar *sat_slider;
+        tsl::elm::TrackBar *hue_slider;
         tsl::elm::NamedStepTrackBar *components_bar;
         tsl::elm::NamedStepTrackBar *filter_bar;
-        tsl::elm::TrackBar          *contrast_slider;
-        tsl::elm::TrackBar          *gamma_slider;
-        tsl::elm::TrackBar          *luma_slider;
-        tsl::elm::ListItem          *range_button;
+        tsl::elm::TrackBar *contrast_slider;
+        tsl::elm::TrackBar *gamma_slider;
+        tsl::elm::TrackBar *luma_slider;
+        tsl::elm::ListItem *range_button;
+        tsl::elm::StepTrackBar *profile_selector;
 
         tsl::elm::CategoryHeader *temp_header, *sat_header, *hue_header,
-            *components_header, *filter_header, *contrast_header, *gamma_header, *luma_header;
-};
+            *components_header, *filter_header, *contrast_header, *gamma_header, *luma_header, *profile_header;
+
+        void refreshHeaders();
+    };
 
 } // namespace fz
