@@ -285,7 +285,7 @@ namespace fz
             this->filter_bar->setProgress((this->config.profile.filter == Component_None) ? 0 : 
                                         std::countr_zero(static_cast<u32>(this->config.profile.filter)) + 1);
             this->refreshHeaders();
-            fizeauSetActiveProfileId(is_external, this->config.internal_profile); 
+            fizeauSetActiveProfileId(is_external, is_external ? this->config.external_profile : this->config.internal_profile);
             this->rc = this->config.apply(); });
 
         // save current profile as default
