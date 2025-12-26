@@ -90,7 +90,7 @@ namespace fz
         renderer->drawString(format("In period: %s", this->is_day ? "day" : "night").c_str(),
             false, x, y + 45, 20, renderer->a(0xffff)); });
 
-        this->active_button = new tsl::elm::ListItem("Correction active");
+        this->active_button = new tsl::elm::ListItem("Correction status");
         this->active_button->setClickListener([this](std::uint64_t keys)
                                               {
         if (keys & HidNpadButton_A) {
@@ -100,6 +100,7 @@ namespace fz
             return true;
         }
         return false; });
+
         this->active_button->setValue(this->config.active ? "Active" : "Inactive");
 
         this->apply_button = new tsl::elm::ListItem("Apply settings");
@@ -230,11 +231,8 @@ namespace fz
         save_button->setClickListener([this](u64 keys)
                                       {
         if (keys & HidNpadButton_A) {
-            // This helper now handles checking Performance Mode and 
-            // assigning cur_profile_id to either the internal or external slot.
             this->updateActiveProfile(this->config.cur_profile_id, true);
 
-            // Apply changes and persist to SD card
             this->config.apply(); 
             tsl::hlp::doWithSDCardHandle([this] { 
                 this->config.write(); 
